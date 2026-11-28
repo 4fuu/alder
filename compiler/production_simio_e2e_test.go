@@ -41,6 +41,27 @@ func expectSimioE2E(t *testing.T, name, body, stdout string) {
 }
 
 func TestSimIoEndToEnd(t *testing.T) {
+	t.Run("spawn-argument", func(t *testing.T) {
+		expectSimioE2E(t, "spawn argument", `fn child(io: SimIo, tag: U8) -> Unit {
+    let text: Array(U8, 1) = [tag]
+    let _ = io.write_stdout(text.slice(0, 1))
+    return
+}
+
+fn check(sim: SimIo) -> I32 {
+    using tasks = TaskGroup.new(sim)
+    tasks.start(child(sim, 65))
+    yield(sim)
+    return 0
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "A")
+	})
+
 	t.Run("await-return", func(t *testing.T) {
 		expectSimioE2E(t, "await return", `fn child() -> U64 { return 42 }
 
