@@ -84,8 +84,19 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// skipUnlessFullSuite gates the slow compile-and-run production tests behind
+// the full suite. The routine fast gate runs `go test -short`, which skips
+// these; `./check --full` (and the milestone CI job) runs them without -short.
+func skipUnlessFullSuite(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite only: production compile-and-run (run ./check --full)")
+	}
+}
+
 func getSharedProductionBuild(t *testing.T, cc, root string) (objects []string, exe, dir string) {
 	t.Helper()
+	skipUnlessFullSuite(t)
 	sharedProductionBuildOnce.Do(func() {
 		sharedProductionBuild = buildSharedProductionCompiler(t, cc, root)
 	})

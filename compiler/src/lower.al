@@ -2413,9 +2413,9 @@ fn lower_parameter_name_taken(mir: MirStore, function: U64, name: __s0_String) -
         at = at - 1
         let parameter = __s0_buffer_get(MirParamRec, mir.params, at)
         if parameter.function != function { return false }
-        if parameter.value != 0 && parameter.value <= __s0_buffer_len(MirValueRec, mir.values) {
-            let value = __s0_buffer_get(MirValueRec, mir.values, parameter.value - 1)
-            if value.name_end - value.name_start == len(name) {
+        if parameter.value != 0 {
+            let value = lower_step_value_by_ordinal(mir, function, parameter.value - 1)
+            if value.function == function && value.name_end - value.name_start == len(name) {
                 var byte: U64 = 0
                 var equal = true
                 while byte < len(name) {
@@ -11000,8 +11000,8 @@ fn lower_step_block_name_has_prefix(store: MirStore, function: U64, block: U64, 
 }
 
 fn lower_step_scope_field(store: MirStore, function: U64, value: U64) -> U64 {
-    if value == 0 || value > __s0_buffer_len(MirValueRec, store.values) { return 0 }
-    let v = __s0_buffer_get(MirValueRec, store.values, value - 1)
+    if value == 0 { return 0 }
+    let v = lower_step_value_by_ordinal(store, function, value - 1)
     if v.function != function { return 0 }
     if v.def_kind == mir_value_def_instruction() {
         let def = lower_step_def_instruction(store, function, v)
@@ -11058,9 +11058,9 @@ fn lower_step_field_part_bytes(store: MirStore, frame: U64, start: U64, end: U64
 
 fn lower_step_place_frame_type(store: MirStore, place: MirPlaceRec) -> U64 {
     if place.kind == mir_place_deref() {
-        if place.deref_value != 0 && place.deref_value <= __s0_buffer_len(MirValueRec, store.values) {
-            let v = __s0_buffer_get(MirValueRec, store.values, place.deref_value - 1)
-            if v.value_type != 0 && v.value_type <= __s0_buffer_len(MirTypeRec, store.types) {
+        if place.deref_value != 0 {
+            let v = lower_step_value_by_ordinal(store, place.function, place.deref_value - 1)
+            if v.function == place.function && v.value_type != 0 && v.value_type <= __s0_buffer_len(MirTypeRec, store.types) {
                 let t = __s0_buffer_get(MirTypeRec, store.types, v.value_type - 1)
                 if t.kind == mir_type_kind_safe_mut() { return t.elem }
             }
@@ -11238,7 +11238,8 @@ fn lower_step_cleanup_expand(d: Domain, state0: LowerState, layouts: LowerStepLa
     var scan: U64 = 0
     while scan < instruction_limit {
         let run = __s0_buffer_get(MirInstrRec, state.mir.instructions, scan)
-        if run.function == step_function && run.op == mir_op_cleanup_scope_run() && !lower_step_block_name_has_prefix(state.mir, step_function, run.block, "bb_cancel") {
+        if run.function == step_function && run.op == mir_op_cleanup_scope_run() {
+            let cancel_site = lower_step_block_name_has_prefix(state.mir, step_function, run.block, "bb_cancel")
             var scope_field = lower_step_scope_field(state.mir, step_function, run.a)
             if scope_field == 0 && layout.s_count == 1 {
                 let only = lower_step_field_part_named(state.mir, frame, "s0")
@@ -11358,6 +11359,9 @@ fn lower_step_cleanup_expand(d: Domain, state0: LowerState, layouts: LowerStepLa
                         // before its scope is re-entered at the next frame
                         // slot. The cursor runs here; when it finds another
                         // step entry cgen returns before the close path.
+                        let pop = try lower_step_binding_fn(d, state, "task_shield_pop", "alder_task_shield_pop", mir_type_unit())
+                        state = pop.state
+                        state = (try lower_add_instr(d, state, step_function, after.id, mir_op_c_binding_call(), 0, 0, 0, 0, 0, pop.id, "")).state
                         state = (try lower_add_instr(d, state, step_function, after.id, mir_op_domain_destroy(), 0, 0, 0, ry.id, 0, 0, "")).state
                         state = try lower_step_store_field(d, state, step_function, after.id, frame_deref, cleanup_result_part, rv.id)
                         let scope_part = lower_step_frame_part_at(state.mir, frame, scope_field - 1)
@@ -11376,20 +11380,23 @@ fn lower_step_cleanup_expand(d: Domain, state0: LowerState, layouts: LowerStepLa
                         run_sites = try __s0_buffer_append(U64, d, run_sites, retry.id)
                         let finish_end = try lower_add_instr(d, state, step_function, finish.id, mir_op_cleanup_scope_end(), 0, 0, 0, began.id, 0, 0, "")
                         state = finish_end.state
-                        let saved_result = try lower_step_load_field(d, state, step_function, finish.id, frame_deref, lower_step_frame_part_at(state.mir, frame, split.out_part))
-                        state = saved_result.state
-                        let out_part = lower_step_field_part_named(state.mir, frame, "out")
-                        state = try lower_step_store_field(d, state, step_function, finish.id, frame_deref, out_part, saved_result.id)
-                        state = try lower_step_return_status(d, state, step_function, finish.id, status_type, "done")
+                        let pop_cancel = try lower_step_binding_fn(d, state, "task_shield_pop", "alder_task_shield_pop", mir_type_unit())
+                        state = pop_cancel.state
+                        state = (try lower_add_instr(d, state, step_function, cancel.id, mir_op_c_binding_call(), 0, 0, 0, 0, 0, pop_cancel.id, "")).state
                         state = (try lower_add_instr(d, state, step_function, cancel.id, mir_op_domain_destroy(), 0, 0, 0, ry.id, 0, 0, "")).state
-                        let cancel_began = try lower_step_new_instr_value(d, state, step_function, cancel.id, scope_part.part_type)
-                        state = cancel_began.state
-                        let cancel_begin = try lower_add_instr(d, state, step_function, cancel.id, mir_op_cleanup_scope_begin(), cancel_began.id, 0, 0, 0, 0, 0, "")
-                        state = cancel_begin.state
-                        state = try lower_step_store_field(d, state, step_function, cancel.id, frame_deref, scope_part, cancel_began.id)
-                        state = (try lower_add_instr(d, state, step_function, cancel.id, mir_op_cleanup_scope_run(), 0, 0, 0, cancel_began.id, 0, 0, "")).state
-                        state = (try lower_add_instr(d, state, step_function, cancel.id, mir_op_cleanup_scope_end(), 0, 0, 0, cancel_began.id, 0, 0, "")).state
                         state = try lower_step_return_status(d, state, step_function, cancel.id, status_type, "cancelled")
+                        if cancel_site {
+                            // A cancelled driver abandons the rest of the
+                            // cancel block. Teardown is shielded, so this edge
+                            // is defensive and never taken at runtime.
+                            state = try lower_step_return_status(d, state, step_function, finish.id, status_type, "cancelled")
+                        } else {
+                            let saved_result = try lower_step_load_field(d, state, step_function, finish.id, frame_deref, lower_step_frame_part_at(state.mir, frame, split.out_part))
+                            state = saved_result.state
+                            let out_part = lower_step_field_part_named(state.mir, frame, "out")
+                            state = try lower_step_store_field(d, state, step_function, finish.id, frame_deref, out_part, saved_result.id)
+                            state = try lower_step_return_status(d, state, step_function, finish.id, status_type, "done")
+                        }
                         hook_rows = try __s0_buffer_append(MirStepCallRec, d, hook_rows, MirStepCallRec(resume: ordinal, kind: 2, x_field: pair.x_pos, y_field: pair.y_pos, callee: callee_step, instruction: 0, domain_instruction: split.run_instruction, continuation: 0, continuation_field: 0))
                         next_cleanup = next_cleanup + 1
                     }
@@ -11509,14 +11516,12 @@ fn lower_step_cancel_scopes_n(d: Domain, body0: LowerStepBodyNRec, block: U64, p
         if rec.kind == 5 {
             let part = lower_step_frame_part_at(body.state.mir, body.frame, rec.pos)
             if part.owner != body.frame { return Ok(body) }
-            var scope_value: U64 = 0
-            if !force_load && pi < body.point_count && rec.value >= 1 && rec.value <= body.override_stride { scope_value = __s0_buffer_get(U64, body.point_cancel_values, pi * body.override_stride + rec.value - 1) }
-            if !force_load && scope_value == 0 && rec.value >= 1 && rec.value <= __s0_buffer_len(U64, body.cancel_values) { scope_value = __s0_buffer_get(U64, body.cancel_values, rec.value - 1) }
-            if scope_value == 0 {
-                let loaded = try lower_step_load_field(d, body.state, body.function, block, body.frame_deref, part)
-                body.state = loaded.state
-                scope_value = loaded.id
-            }
+            // A cancel block is entered from the dispatch, not through the
+            // block that began the scope, so only the frame-resident field
+            // dominates it.
+            let loaded = try lower_step_load_field(d, body.state, body.function, block, body.frame_deref, part)
+            body.state = loaded.state
+            let scope_value = loaded.id
             let ran = try lower_add_instr(d, body.state, body.function, block, mir_op_cleanup_scope_run(), 0, 0, 0, scope_value, 0, 0, "")
             body.state = ran.state
             let ended = try lower_add_instr(d, body.state, body.function, block, mir_op_cleanup_scope_end(), 0, 0, 0, scope_value, 0, 0, "")

@@ -133,6 +133,7 @@ func privateProfileFiles(files map[string]string) bool {
 }
 
 func TestAlder1SelfHostingCapableCorpus(t *testing.T) {
+	skipUnlessFullSuite(t)
 	if os.Getenv("UPDATE_GOLDEN") == "" {
 		t.Parallel()
 	}
@@ -688,7 +689,7 @@ func TestCommittedSourceBootstrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(bootstrap)
-	if got, want := fmt.Sprintf("%x", digest), "6df910b5e4b2a92c7b321c2d68e58a5a3db848b274115b622d9d207248fd78df"; got != want {
+	if got, want := fmt.Sprintf("%x", digest), "134c8a72aa510f66818a7c4d98c2ed817f6d46cb2d503545dd8c815976793328"; got != want {
 		t.Fatalf("bootstrap/alder.c digest = %s, want %s", got, want)
 	}
 	// The shared splitter feeds both the stage-0 build in regenerate.sh and

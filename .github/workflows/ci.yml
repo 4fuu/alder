@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   go:
-    name: go (gofmt, vet, test)
+    name: go (gofmt, vet, fast test)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,15 +31,40 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y locales
           sudo localedef -i de_DE -f UTF-8 de_DE.UTF-8
-      # Canonical Go checks from AGENTS.md and CONTRIBUTING.md.
+      # Canonical fast Go gate from AGENTS.md and CONTRIBUTING.md. -short skips
+      # the slow production/conformance/E2E/self-hosting tests; the full suite
+      # runs in the milestone job below.
       - name: gofmt -l .
         run: |
           out=$(gofmt -l .)
           if [ -n "$out" ]; then echo "$out"; exit 1; fi
       - name: go vet ./...
         run: go vet ./...
-      - name: go test ./... -count=1
-        run: go test ./... -count=1
+      - name: go test ./... -short -count=1
+        run: go test ./... -short -count=1
+
+  full:
+    name: full milestone suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The complete gate (every test without -short, plus the source bootstrap)
+    # is run manually before a milestone closes, not on every push.
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install comma-decimal locale for formatting tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y locales
+          sudo localedef -i de_DE -f UTF-8 de_DE.UTF-8
+      - name: go test ./... -count=1 -timeout 20m
+        run: go test ./... -count=1 -timeout 20m
+      - name: bootstrap/regenerate.sh
+        run: ./bootstrap/regenerate.sh
 
   c:
     name: c runtime strict

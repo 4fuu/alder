@@ -311,6 +311,7 @@ func loadCoreConformanceModule(t *testing.T, dir string) (*mir.Module, error) {
 }
 
 func TestAlderCoreConformance(t *testing.T) {
+	skipUnlessFullSuite(t)
 	parallel := os.Getenv("UPDATE_GOLDEN") == ""
 	if parallel {
 		t.Parallel()
