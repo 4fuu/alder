@@ -336,8 +336,10 @@ by the backend exactly like `alder_domain_alloc` and `alder_cleanup_run`.
   calls `alder_task_release(task_id)`, destroys the root domain, and returns
   the program status. A false result is the blocked-program report and the
   entry does not read `out`. The root activation is a task like any other;
-  the runtime has no task-less root activation. A synchronous `main` keeps
-  the existing direct entry.
+  the runtime has no task-less root activation. The hosted entry is async
+  exactly when `main` is a suspending instance, whether by its signature or
+  because its body calls suspending instances; a `main` that is not a
+  suspending instance keeps the existing direct entry.
 - A suspending instance emits only its step function and thunk; no direct
   callable body is emitted for it, so a park marker never reaches generated
   C as a call. Nothing legitimate references a direct twin: function values
