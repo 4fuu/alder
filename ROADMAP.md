@@ -2367,7 +2367,18 @@ earlier gate. The representation family is fixed by
   storage for borrowed locals in spawned steps, frame-domain cleanup
   contexts, and await disarming the child handle after copying the result
   and before release; the minimal spawn-argument and await-return programs
-  run end to end. Slice B landed the frontend surface only: `await` is a
+  run end to end. Slice D landed the cancellation cleanup cursor at `8f7c063`:
+  step scope/place value IDs resolve as function-local ordinals, cancel-path
+  cleanup runs expand, and the cancel-path cursor runs under a teardown shield
+  (cgen `shield_push` before the driver call, lowering `shield_pop` at the head
+  of the hook bookkeeping and cancelled blocks), so a cancelled child's cleanup
+  hook runs to completion; the resume frame load set compares set-wise and
+  phase 7 tracks a frame-resident scope across same-slot reloads. The SimIo
+  end-to-end fixtures for await-return, nested groups, failed `try`,
+  early-return cancellation (newest-first `321`), and virtual-time ordering
+  pass. The test gate is tiered: `./check` defaults to `go test -short` (fast),
+  `./check --full` runs the complete suite plus bootstrap before a milestone
+  closes. Slice B landed the frontend surface only: `await` is a
   prefix operator with no method form, recognized by declaration source, and
   `try await` composes right-to-left; `Pending(T)` is restricted to the five
   standard operations' parameter lists with direct-call arguments; and
@@ -2380,8 +2391,10 @@ earlier gate. The representation family is fixed by
   value cannot observe an affine source before the source-scoped capability
   category and group-owned storage land. Transfer-category and
   portable-argument checking, group-exit join/cancellation, the free
-  combinators, and the token runtime remain gate 9.4 work; the full SimIo
-  end-to-end list is pending on `m9-task-groups`. Slice A
+  combinators, and the token runtime remain gate 9.4 work. Remaining SimIo
+  evidence: the spawn-argument stdout flush for started children, the
+  completed-child early-return shape (normal-path moved-end dominance), and
+  the `timeout`/`race`/`blocking` combinator fixtures. Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the
