@@ -272,6 +272,25 @@ func TestTaskAwaitAny(t *testing.T) {
 	}
 }
 
+// TestTaskAwaitAnyPark exercises the parked path: the parent registers both
+// children before either completes, the second child wins on the virtual
+// clock, and the resumed call claims that winner.
+func TestTaskAwaitAnyPark(t *testing.T) {
+	cc := findCompiler(t)
+	object := buildRuntimeObject(t, cc)
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "task_await_any_park.exe")
+	args := append(append([]string{}, strictFlags...),
+		"-pthread", "-I", "c",
+		filepath.Join("testdata", "task_await_any_park.c"), object, "-o", exe)
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		t.Fatalf("compile task_await_any_park.c: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("task_await_any_park: %v\n%s", err, out)
+	}
+}
+
 func TestSimIoDeadlockText(t *testing.T) {
 	cc := findCompiler(t)
 	object := buildRuntimeObject(t, cc)

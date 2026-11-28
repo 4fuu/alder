@@ -2627,7 +2627,31 @@ bool alder_task_await_any(uint64_t first, uint64_t second) {
         alder_runtime_panic("task.await_any of the current task");
     }
     if (parent->completed_await != NULL) {
-        alder_runtime_panic("task.await_any while a result is unclaimed");
+        /* The resumed call of the same registration: task_complete cleared
+         * both registrations and recorded the winner, so this call claims
+         * it instead of registering again. A recorded result from any other
+         * pair is still a contract violation. */
+        AlderTask *winner = parent->completed_await;
+        if (winner != a && winner != b) {
+            alder_runtime_panic("task.await_any while a result is unclaimed");
+        }
+        if (a->awaiter == parent) {
+            a->awaiter = NULL;
+        }
+        if (b->awaiter == parent) {
+            b->awaiter = NULL;
+        }
+        parent->awaiting = NULL;
+        parent->awaiting_other = NULL;
+        if (winner->awaited) {
+            alder_runtime_panic("task.await_any of a task awaited twice");
+        }
+        winner->awaited = true;
+        bool first_won = winner == a;
+        pthread_mutex_unlock(&g_registry_lock);
+        task_unref(a);
+        task_unref(b);
+        return first_won;
     }
     AlderTask *winner = NULL;
     if (atomic_load_explicit(&a->state, memory_order_seq_cst) ==

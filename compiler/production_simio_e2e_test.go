@@ -167,6 +167,25 @@ pub fn main() -> I32 {
 `, "321")
 	})
 
+	t.Run("race-winner", func(t *testing.T) {
+		expectSimioE2E(t, "race winner", `fn nap(io: SimIo, ms: U64) -> U64 {
+    sleep(io, Duration.millis(ms))
+    return ms
+}
+
+fn check(sim: SimIo) -> I32 {
+    let winner = race(sim, nap(sim, 30), nap(sim, 120))
+    if winner == 30 { return 0 }
+    return 70
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
 	t.Run("virtual-time-ordering", func(t *testing.T) {
 		expectSimioE2E(t, "virtual time ordering", `fn check(sim: SimIo) -> I32 {
     let started = Instant.now(sim)

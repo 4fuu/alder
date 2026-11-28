@@ -19,6 +19,7 @@ import c "std/c/task_shim.h" as taskrt {
     raw fn group_release = "task_group_release"(group: c.ULongLong) -> Unit
     raw fn cancel = "task_cancel"(child: c.ULongLong) -> Unit
     raw fn await_parkable = "task_await_parkable"(child: c.ULongLong) -> c.Int
+    raw fn await_any = "task_await_any"(first: c.ULongLong, second: c.ULongLong) -> c.Int
     raw fn release_spawned = "task_release_spawned"(child: c.ULongLong) -> Unit
     raw fn yield_current = "task_yield_current"() -> Unit
     raw fn cancelled_now = "task_cancelled_now"() -> c.Int
@@ -45,6 +46,21 @@ pub type TaskGroup(I: type(Io, AsyncIo)) {
 pub type Task(T: type) {
     child: U64
     out_offset: U64
+}
+
+/// The result of one compiler-lowered combinator spawn: the child task id and
+/// the offset of the child's result inside its root frame. The compiler
+/// lowers every call that produces it.
+type Spawned {
+    child: U64
+    out_offset: U64
+}
+
+/// Starts one pending call in `group` and returns its handle. The compiler
+/// lowers the call; the pending call and its arguments are carried by the
+/// spawn site, so the placeholder takes only the group id.
+fn spawn_pending(group: U64) -> Spawned {
+    panic("std.task.spawn_pending is lowered by the compiler")
 }
 
 /// Declaration-only parameter type of the five standard task operations.
@@ -110,6 +126,46 @@ fn join_wait(I: type(Io, AsyncIo), io: I, child: U64) -> Unit {
     let ready = unsafe c { taskrt.await_parkable(child_id) }
     let _ = ready
     unsafe c { runtime.park() }
+    return
+}
+
+/// Waits until either child completes and reports the winner's result offset.
+///
+/// The first call registers both children and returns false; the park marker
+/// makes this function a step activation. The resumed call claims the winner
+/// the runtime recorded, so the boolean distinguishes the first child (true)
+/// from the second (false) on both the immediate and the parked path.
+fn await_any_offset(first: U64, second: U64, first_offset: U64, second_offset: U64) -> U64 {
+    let first_id = first.to_c_ulonglong()
+    let second_id = second.to_c_ulonglong()
+    let ready = unsafe c { taskrt.await_any(first_id, second_id) }
+    if ready.to_i64() != 0 {
+        return first_offset
+    }
+    unsafe c { runtime.park() }
+    let resumed = unsafe c { taskrt.await_any(first_id, second_id) }
+    if resumed.to_i64() != 0 {
+        return first_offset
+    }
+    return second_offset
+}
+
+/// Joins every child a combinator's private group still owns, then releases
+/// the group record. The park is the join wait; recursion keeps every call in
+/// a straight-line step segment like `join_next`.
+fn group_join(group: U64) -> Unit {
+    let group_id = group.to_c_ulonglong()
+    let next = unsafe c { taskrt.group_next(group_id) }
+    let child = next.to_u64()
+    if child == 0 {
+        unsafe c { taskrt.group_release(group_id) }
+        return
+    }
+    let child_id = child.to_c_ulonglong()
+    let _ready = unsafe c { taskrt.await_parkable(child_id) }
+    unsafe c { runtime.park() }
+    unsafe c { taskrt.release_spawned(child_id) }
+    group_join(group)
     return
 }
 
