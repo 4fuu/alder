@@ -543,6 +543,7 @@ void alder_group_release(uint64_t group);
 uint64_t alder_task_spawn_index(uint64_t task);
 void alder_task_own_domain(uint64_t task);
 void alder_task_release_spawned(uint64_t task);
+bool alder_task_await_any(uint64_t first, uint64_t second);
 AlderSlice alder_task_await_result_slice(uint64_t offset);
 bool alder_task_awaited_cancelled(void);
 void alder_task_release_awaited(void);
@@ -564,6 +565,15 @@ void alder_timer_clear(void);
   destroys that domain after the caller has copied the result. A task that
   never called `alder_task_own_domain` keeps the gate 9.2 caller-owned domain
   contract.
+- `alder_task_await_any(first, second)` is the two-child specialization used
+  by the `race`, `timeout`, and `blocking` combinators. It registers the
+  current task on both children and returns false so the caller parks, or
+  returns true immediately when one child is already complete. The resumed
+  call returns true and the boolean reports whether `first` won. The winner
+  becomes the most recently awaited child for the three result entries below;
+  the loser's registration is cleared and its awaited flag stays unset, so a
+  cancelled loser is still awaitable normally. Both ids must be live,
+  distinct children of the current task.
 - `alder_task_await_result_slice(offset)` returns a one-element view of the
   most recently awaited child's root frame at `offset`, which the spawn
   lowering computes as the frame's `out` field. The caller copies the value

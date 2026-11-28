@@ -840,6 +840,21 @@ void alder_task_own_domain(uint64_t task);
 void alder_task_release_spawned(uint64_t task);
 
 /*
+ * Two-child await.any: registers the current task on both children and parks
+ * until one completes, or records the winner immediately when one is already
+ * complete. The first call after registering returns false so the caller
+ * parks; the resumed call returns true, and the boolean tells the caller
+ * whether the first child won (true) or the second (false). The winner
+ * becomes the task's most recently awaited child for
+ * alder_task_await_result_slice, alder_task_awaited_cancelled, and
+ * alder_task_release_awaited. The loser's registration is cleared and its
+ * awaited flag stays unset, so a cancelled loser can still be awaited
+ * normally. Both ids must be live children of the current task, distinct, and
+ * not already awaited.
+ */
+bool alder_task_await_any(uint64_t first, uint64_t second);
+
+/*
  * The completed child of the current task's most recent await, as a
  * one-element view of the child root frame's out field. The caller copies the
  * value into its own domain before releasing the child.

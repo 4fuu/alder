@@ -53,6 +53,10 @@ static inline int task_await_parkable(unsigned long long child) {
     return ready ? 1 : 0;
 }
 
+static inline int task_await_any(unsigned long long first, unsigned long long second) {
+    return alder_task_await_any((uint64_t)first, (uint64_t)second) ? 1 : 0;
+}
+
 static inline void task_cancel(unsigned long long child) {
     alder_task_cancel(child);
 }

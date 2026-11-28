@@ -754,6 +754,8 @@ struct AlderTask {
     AlderTask *awaiter;
     bool awaited;
     AlderTask *awaiting;
+    /* Second target of a two-child await.any registration. */
+    AlderTask *awaiting_other;
     AlderTask *completed_await;
     AlderDomain *root_domain;
     void *root_frame;
@@ -1669,11 +1671,23 @@ static void task_complete(AlderTask *task) {
         task->awaiting->awaiter = NULL;
         task->awaiting = NULL;
     }
+    if (task->awaiting_other != NULL) {
+        task->awaiting_other->awaiter = NULL;
+        task->awaiting_other = NULL;
+    }
     task->wait_reason = ALDER_WAIT_NONE;
     if (task->awaiter != NULL) {
         waiter = task->awaiter;
         task->awaiter = NULL;
+        if (waiter->awaiting != NULL && waiter->awaiting != task) {
+            waiter->awaiting->awaiter = NULL;
+        }
+        if (waiter->awaiting_other != NULL &&
+            waiter->awaiting_other != task) {
+            waiter->awaiting_other->awaiter = NULL;
+        }
         waiter->awaiting = NULL;
+        waiter->awaiting_other = NULL;
         waiter->completed_await = task;
     }
     /* Publishing DONE last under the registry lock lets a spawner release the
@@ -2592,6 +2606,73 @@ bool alder_task_await(uint64_t child) {
     return false;
 }
 
+/* Waits until either child completes and records the winner as the
+ * most-recently-awaited task. The first call returns false after registering
+ * both children, so the caller parks; the resumed call returns true and the
+ * boolean tells the caller whether the first child won. The loser's
+ * registration is cleared and its awaited flag stays false, so a cancelled
+ * loser can be awaited normally afterwards. */
+bool alder_task_await_any(uint64_t first, uint64_t second) {
+    AlderTask *parent =
+        current_task_checked("task.await_any outside a step");
+    if (first == second) {
+        alder_runtime_panic("task.await_any with the same child twice");
+    }
+    pthread_mutex_lock(&g_registry_lock);
+    AlderTask *a =
+        task_resolve_retained(first, "task.await_any of a released or foreign id");
+    AlderTask *b =
+        task_resolve_retained(second, "task.await_any of a released or foreign id");
+    if (a == parent || b == parent) {
+        alder_runtime_panic("task.await_any of the current task");
+    }
+    if (parent->completed_await != NULL) {
+        alder_runtime_panic("task.await_any while a result is unclaimed");
+    }
+    AlderTask *winner = NULL;
+    if (atomic_load_explicit(&a->state, memory_order_seq_cst) ==
+        ALDER_TASK_DONE) {
+        winner = a;
+    } else if (atomic_load_explicit(&b->state, memory_order_seq_cst) ==
+               ALDER_TASK_DONE) {
+        winner = b;
+    }
+    if (winner != NULL) {
+        if (a->awaiter == parent) {
+            a->awaiter = NULL;
+        }
+        if (b->awaiter == parent) {
+            b->awaiter = NULL;
+        }
+        parent->awaiting = NULL;
+        parent->awaiting_other = NULL;
+        if (winner->awaited) {
+            alder_runtime_panic("task.await_any of a task awaited twice");
+        }
+        winner->awaited = true;
+        parent->completed_await = winner;
+        bool first_won = winner == a;
+        pthread_mutex_unlock(&g_registry_lock);
+        task_unref(a);
+        task_unref(b);
+        return first_won;
+    }
+    if (parent->awaiting != NULL || parent->awaiting_other != NULL) {
+        alder_runtime_panic("task.await_any while already awaiting");
+    }
+    if (a->awaited || b->awaited) {
+        alder_runtime_panic("task.await_any of a task awaited twice");
+    }
+    a->awaiter = parent;
+    b->awaiter = parent;
+    parent->awaiting = a;
+    parent->awaiting_other = b;
+    pthread_mutex_unlock(&g_registry_lock);
+    task_unref(a);
+    task_unref(b);
+    return false;
+}
+
 void alder_task_cancel(uint64_t task) {
     pthread_mutex_lock(&g_registry_lock);
     AlderTask *target = task_resolve_retained(
@@ -2630,7 +2711,7 @@ void alder_task_release(uint64_t task) {
     if (target->pending_call) {
         alder_runtime_panic("task.release with a published callee");
     }
-    if (target->awaiting != NULL) {
+    if (target->awaiting != NULL || target->awaiting_other != NULL) {
         alder_runtime_panic("task.release while awaiting a child");
     }
     if (target->awaiter != NULL) {

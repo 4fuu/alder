@@ -253,6 +253,25 @@ func TestRuntimeTaskThreadsTSan(t *testing.T) {
 // TestSimIoDeadlockText pins the SimIo idle panic text independently of the
 // Alder lowering: the header-only hook panics with the fixed first line and a
 // blocked-task line carrying the task's one-based spawn index.
+// TestTaskAwaitAny exercises the two-child await.any entry: the fast child
+// wins, its result is read through the most-recent-await accessors, and the
+// cancelled loser is awaited normally afterwards.
+func TestTaskAwaitAny(t *testing.T) {
+	cc := findCompiler(t)
+	object := buildRuntimeObject(t, cc)
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "task_await_any.exe")
+	args := append(append([]string{}, strictFlags...),
+		"-pthread", "-I", "c",
+		filepath.Join("testdata", "task_await_any.c"), object, "-o", exe)
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		t.Fatalf("compile task_await_any.c: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("task_await_any: %v\n%s", err, out)
+	}
+}
+
 func TestSimIoDeadlockText(t *testing.T) {
 	cc := findCompiler(t)
 	object := buildRuntimeObject(t, cc)
