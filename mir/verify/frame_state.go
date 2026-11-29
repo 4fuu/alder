@@ -664,7 +664,13 @@ func frameTeardownBlocks(m *mir.Module, f *mir.Function) []bool {
 	}
 	// The state dispatch resumes a cleanup cursor in a cleanup<i> state; those
 	// targets are cancellation teardown roots even though the dispatch block
-	// itself is the ordinary entry.
+	// itself is the ordinary entry. The Alder walk's teardown table is
+	// 1-based and clears slot 0, the unused slot before block 1, so its entry
+	// is accidentally teardown and every dispatch successor inherits that
+	// flag. These roots are a strict subset of that set: only cleanup<i>
+	// targets are roots, so a cancelled return reached through an ordinary
+	// entry or resume edge is still rejected
+	// (testdata/verify/reject/frame-status-teardown.mir).
 	roots := make([]bool, len(f.Blocks))
 	if len(f.Blocks) > 0 && f.Blocks[0] != nil && f.Blocks[0].Term.Kind == mir.TermSwitch {
 		for _, c := range f.Blocks[0].Term.Cases {
