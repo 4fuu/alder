@@ -167,6 +167,50 @@ pub fn main() -> I32 {
 `, "321")
 	})
 
+	t.Run("completed-child-early-return", func(t *testing.T) {
+		// Deferred (M9 gate 9.4): a completed child's early return reaches the
+		// panic block through a normal-path cleanup jump that bypasses the
+		// resume segment defining the destroyed domain, so the resume-loaded
+		// operand does not dominate the panic block. The fix needs a
+		// state-aware (point-CFG) dominance repair in the step splitter; the
+		// block-graph approximation used by the panic-edge post-pass
+		// over-approximates reachability across dispatch states and regresses
+		// nested-groups / m9-step-spawn. See ROADMAP gate 9.4.
+		t.Skip("completed-child early-return panic-block dominance repair deferred")
+		expectSimioE2E(t, "completed child early return", `type Marker {
+    io: SimIo
+    tag: U8
+}
+
+impl Cleanup for Marker {
+    fn cleanup(take self) -> Unit {
+        let text: Array(U8, 1) = [self.tag]
+        let _ = self.io.write_stdout(text.slice(0, 1))
+        return
+    }
+}
+
+fn child(io: SimIo, tag: U8) -> Unit {
+    using marker = Marker(io: io, tag: tag)
+    let text: Array(U8, 1) = [tag]
+    let _ = io.write_stdout(text.slice(0, 1))
+    return
+}
+
+fn check(sim: SimIo) -> I32 {
+    using tasks = TaskGroup.new(sim)
+    using first = tasks.spawn(child(sim, 49))
+    yield(sim)
+    return 0
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "11")
+	})
+
 	t.Run("race-winner", func(t *testing.T) {
 		expectSimioE2E(t, "race winner", `fn nap(io: SimIo, ms: U64) -> U64 {
     sleep(io, Duration.millis(ms))
