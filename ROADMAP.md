@@ -2457,7 +2457,9 @@ earlier gate. The representation family is fixed by
   callback bridge remain gate 9.6, because SimIo's single-threaded executor
   cannot service a parked pool task, the hosted entry configures no blocking
   workers, and the callback trampoline has no general Alder-domain result
-  transfer. The blocking-result, unit-result, dual-instance (BlockingIo direct
+  transfer. Gate 9.6 should also add a checker rule rejecting a potentially
+  suspending pending callee on the `BlockingIo` inline path, which today is
+  only exposed at cgen. The blocking-result, unit-result, dual-instance (BlockingIo direct
   and SimIo child, identical results), and cancellation-retention SimIo
   fixtures pass. Remaining SimIo evidence: the completed-child early-return
   shape (normal-path moved-end dominance). Slice A
