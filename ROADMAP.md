@@ -2433,9 +2433,17 @@ earlier gate. The representation family is fixed by
   `frame-status-teardown` reject fixture; the narrower roots rule rejects the
   odd cancel path while accepting the cleanup-cursor fixture. The Alder
   verifier's own entry-stays-teardown leniency is a separate deferred
-  concern, not changed here. Remaining SimIo evidence: the completed-child
-  early-return shape (normal-path moved-end dominance) and the
-  `timeout`/`blocking` combinator fixtures. Slice A
+  concern, not changed here. The `timeout` combinator landed at `1c21735`:
+  `lower_task_timeout` reuses the extracted `lower_task_spawn_call`,
+  `lower_task_group_new`, and `lower_task_group_cancel_join` helpers, spawns
+  the non-generic `timeout_timer` child on the executor clock before the
+  user's pending child, awaits both through `await_any_first`, builds `Ok`
+  from the copied child result or `Err(Timeout)` from the timer winner, then
+  cancels and joins the loser. The race-winner regression, child-wins,
+  timer-wins, and unit-result SimIo fixtures pass, including the virtual-clock
+  check that the cancelled loser's deadline does not advance time. Remaining
+  SimIo evidence: the completed-child early-return shape (normal-path
+  moved-end dominance) and the `blocking` combinator fixture. Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the
