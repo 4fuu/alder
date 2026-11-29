@@ -2461,8 +2461,17 @@ earlier gate. The representation family is fixed by
   suspending pending callee on the `BlockingIo` inline path, which today is
   only exposed at cgen. The blocking-result, unit-result, dual-instance (BlockingIo direct
   and SimIo child, identical results), and cancellation-retention SimIo
-  fixtures pass. Remaining SimIo evidence: the completed-child early-return
-  shape (normal-path moved-end dominance). Slice A
+  fixtures pass. The completed-child early-return fixture is added at
+  `1a4c898` but skipped pending a focused dominance-repair slice: a completed
+  child's early return reaches the panic block through a normal-path cleanup
+  jump that bypasses the resume segment defining the destroyed domain, so the
+  resume-loaded operand does not dominate the panic block. The repair needs
+  state-aware point-CFG dominance matching the verifier; the step splitter's
+  block-graph panic-edge post-pass over-approximates reachability across
+  dispatch states (its dominance walk also started at block id 0 although
+  block ids are 1-based), and correcting it fixes this fixture but regresses
+  nested-groups and m9-step-spawn. Remaining SimIo evidence: the
+  completed-child early-return dominance repair. Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the
