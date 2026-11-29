@@ -2441,9 +2441,15 @@ earlier gate. The representation family is fixed by
   from the copied child result or `Err(Timeout)` from the timer winner, then
   cancels and joins the loser. The race-winner regression, child-wins,
   timer-wins, and unit-result SimIo fixtures pass, including the virtual-clock
-  check that the cancelled loser's deadline does not advance time. Remaining
-  SimIo evidence: the completed-child early-return shape (normal-path
-  moved-end dominance) and the `blocking` combinator fixture. Slice A
+  check that the cancelled loser's deadline does not advance time. A
+  pre-existing checker limitation surfaced here: a `match` arm naming a
+  payload-free variant such as `Err(Timeout)` or `Err(Cancelled)` is parsed as
+  a binding rather than a variant pattern (`Timeout` is also a reserved type
+  name, so it reports SEM0001); the fixtures use `Err(_)` meanwhile. Supporting
+  payload-free variant patterns is a deferred checker enhancement for a
+  separate slice, not changed here. Remaining SimIo evidence: the
+  completed-child early-return shape (normal-path moved-end dominance) and the
+  `blocking` combinator fixture. Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the
