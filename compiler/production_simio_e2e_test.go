@@ -186,6 +186,77 @@ pub fn main() -> I32 {
 `, "")
 	})
 
+	t.Run("timeout-child-wins", func(t *testing.T) {
+		expectSimioE2E(t, "timeout child wins", `fn nap(io: SimIo, ms: U64) -> U64 {
+    sleep(io, Duration.millis(ms))
+    return ms
+}
+
+fn check(sim: SimIo) -> I32 {
+    let started = Instant.now(sim)
+    let outcome = timeout(sim, Duration.millis(120), nap(sim, 30))
+    let value = match outcome {
+        Ok(ms) => ms
+        Err(_) => 70
+    }
+    if Instant.now(sim).duration_since(started).as_millis() != 30 { return 71 }
+    if value == 30 { return 0 }
+    return 72
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
+	t.Run("timeout-timer-wins", func(t *testing.T) {
+		expectSimioE2E(t, "timeout timer wins", `fn nap(io: SimIo, ms: U64) -> U64 {
+    sleep(io, Duration.millis(ms))
+    return ms
+}
+
+fn check(sim: SimIo) -> I32 {
+    let started = Instant.now(sim)
+    let outcome = timeout(sim, Duration.millis(30), nap(sim, 120))
+    let code: I32 = match outcome {
+        Ok(_) => 70
+        Err(_) => 0
+    }
+    if Instant.now(sim).duration_since(started).as_millis() != 30 { return 71 }
+    return code
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
+	t.Run("timeout-unit-result", func(t *testing.T) {
+		expectSimioE2E(t, "timeout unit result", `fn note(io: SimIo, ms: U64) -> Unit {
+    sleep(io, Duration.millis(ms))
+    return
+}
+
+fn check(sim: SimIo) -> I32 {
+    let outcome = timeout(sim, Duration.millis(120), note(sim, 10))
+    let code: I32 = match outcome {
+        Ok(_) => 0
+        Err(_) => 70
+    }
+    return code
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
 	t.Run("virtual-time-ordering", func(t *testing.T) {
 		expectSimioE2E(t, "virtual time ordering", `fn check(sim: SimIo) -> I32 {
     let started = Instant.now(sim)

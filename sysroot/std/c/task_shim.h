@@ -57,6 +57,11 @@ static inline int task_await_any(unsigned long long first, unsigned long long se
     return alder_task_await_any((uint64_t)first, (uint64_t)second) ? 1 : 0;
 }
 
+/* Register an executor-clock deadline on the current task. */
+static inline int task_timer_in(unsigned long long delay) {
+    return alder_timer_in((uint64_t)delay) ? 1 : 0;
+}
+
 static inline void task_cancel(unsigned long long child) {
     alder_task_cancel(child);
 }

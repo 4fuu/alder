@@ -20,6 +20,7 @@ import c "std/c/task_shim.h" as taskrt {
     raw fn cancel = "task_cancel"(child: c.ULongLong) -> Unit
     raw fn await_parkable = "task_await_parkable"(child: c.ULongLong) -> c.Int
     raw fn await_any = "task_await_any"(first: c.ULongLong, second: c.ULongLong) -> c.Int
+    raw fn timer_in = "task_timer_in"(delay: c.ULongLong) -> c.Int
     raw fn release_spawned = "task_release_spawned"(child: c.ULongLong) -> Unit
     raw fn yield_current = "task_yield_current"() -> Unit
     raw fn cancelled_now = "task_cancelled_now"() -> c.Int
@@ -150,6 +151,38 @@ fn await_any_offset(first: U64, second: U64, first_offset: U64, second_offset: U
     return second_offset
 }
 
+/// Waits until either child completes and reports whether the first won.
+///
+/// The first call registers both children and returns false; the park marker
+/// makes this function a step activation. The resumed call claims the winner
+/// the runtime recorded. The offset form above cannot report the winner,
+/// because the two children's result offsets may coincide, so a combinator
+/// that needs to distinguish the children awaits through this form.
+fn await_any_first(first: U64, second: U64) -> Bool {
+    let first_id = first.to_c_ulonglong()
+    let second_id = second.to_c_ulonglong()
+    let ready = unsafe c { taskrt.await_any(first_id, second_id) }
+    if ready.to_i64() != 0 {
+        return true
+    }
+    unsafe c { runtime.park() }
+    let resumed = unsafe c { taskrt.await_any(first_id, second_id) }
+    return resumed.to_i64() != 0
+}
+
+/// The timeout combinator's timer child: waits for `duration` on the executor
+/// clock and completes with zero. The park marker makes this a step
+/// activation; cancelling the child clears the registration at completion.
+fn timeout_timer(duration: Duration) -> U64 {
+    let delay = duration.as_nanos()
+    let registered = unsafe c { taskrt.timer_in(delay.to_c_ulonglong()) }
+    if registered.to_i32() == 0 {
+        panic("std.task.timeout timer is unavailable")
+    }
+    unsafe c { runtime.park() }
+    return 0
+}
+
 /// Joins every child a combinator's private group still owns, then releases
 /// the group record. The park is the join wait; recursion keeps every call in
 /// a straight-line step segment like `join_next`.
@@ -254,8 +287,9 @@ impl CancellationToken {
     }
 }
 
-/// Starts one private child group and cancels it when `duration` expires. The
-/// compiler lowers the call.
+/// Runs one pending call under a deadline. The timer child and the pending
+/// child share a private group; whichever completes first decides the result,
+/// and the loser is cancelled and joined. The compiler lowers the call.
 pub fn timeout(T: type, I: type(Io, AsyncIo), io: I, duration: Duration, pending: Pending(T)) -> Result(T, Timeout) {
     panic("std.task.timeout is lowered by the compiler")
 }

@@ -20,10 +20,6 @@
  * park save. The runtime provides no definition. */
 void alder_task_park(void);
 
-static inline int task_timer_in(unsigned long long delay) {
-    return alder_timer_in((uint64_t)delay) ? 1 : 0;
-}
-
 static inline void task_timer_clear(void) { alder_timer_clear(); }
 
 static inline unsigned long long task_clock_now(void) { return (unsigned long long)alder_executor_clock(); }
