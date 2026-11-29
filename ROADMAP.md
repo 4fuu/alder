@@ -2409,10 +2409,33 @@ earlier gate. The representation family is fixed by
   value cannot observe an affine source before the source-scoped capability
   category and group-owned storage land. Transfer-category and
   portable-argument checking, group-exit join/cancellation, the free
-  combinators, and the token runtime remain gate 9.4 work. Remaining SimIo
-  evidence: the spawn-argument stdout flush for started children, the
-  completed-child early-return shape (normal-path moved-end dominance), and
-  the `timeout`/`race`/`blocking` combinator fixtures. Slice A
+  combinators, and the token runtime remain gate 9.4 work. The `race`
+  combinator landed at `71462b1` and merged at `d29f75d`: `lower_task_race`
+  lowers straight-line to a private group, two kind-2 spawn sites through a
+  `spawn_pending` placeholder returning the internal non-generic
+  `Spawned{child,out_offset}`, the `await_any_offset` helper, a take-result
+  copy, then group cancel and join; the non-generic `await_any_offset` and
+  `group_join` helpers live in `sysroot/std/task.al`, and the two-child
+  `alder_task_await_any(first,second)` ABI returns the most-recent-awaited
+  winner with the loser awaitable after cancellation. The race-winner SimIo
+  fixture passes. The spawn-argument fixture's empty stdout was scheduling,
+  not a flush bug: the parent returned and the group cancelled the started
+  child before it ran, fixed by adding `yield(sim)` to the fixture. The race
+  bodies exposed a quadratic ordinal lookup in lowering; the O(1) anchor fix
+  (`b875857`) restored cold self-compile to about 9:05 from over 30 minutes
+  with a byte-identical fixed point (see the performance note above). The Go
+  reference verifier gained the cursor rules at `1f97ddc`/`d29f75d`: the
+  `alder_task_shield_pop` binding whitelist, the phase-7 same-slot
+  frame-resident scope rule, and the `mir_vframe_edge` teardown walk. The
+  cleanup teardown roots are a strict subset of the Alder walk's set: the
+  Alder table is 1-based and clears the unused slot before block 1, so its
+  entry is accidentally teardown and copying that would accept the
+  `frame-status-teardown` reject fixture; the narrower roots rule rejects the
+  odd cancel path while accepting the cleanup-cursor fixture. The Alder
+  verifier's own entry-stays-teardown leniency is a separate deferred
+  concern, not changed here. Remaining SimIo evidence: the completed-child
+  early-return shape (normal-path moved-end dominance) and the
+  `timeout`/`blocking` combinator fixtures. Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the
