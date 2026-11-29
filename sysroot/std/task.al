@@ -151,6 +151,19 @@ fn await_any_offset(first: U64, second: U64, first_offset: U64, second_offset: U
     return second_offset
 }
 
+/// Waits for one combinator child and reports its result offset.
+///
+/// The first call registers the child and returns; the park marker makes this
+/// a step activation. `await_parkable` sets the current latch when the child
+/// already completed, so the park is a no-op instead of a lost wakeup.
+fn await_one_offset(child: U64, offset: U64) -> U64 {
+    let child_id = child.to_c_ulonglong()
+    let ready = unsafe c { taskrt.await_parkable(child_id) }
+    let _ = ready
+    unsafe c { runtime.park() }
+    return offset
+}
+
 /// Waits until either child completes and reports whether the first won.
 ///
 /// The first call registers both children and returns false; the park marker

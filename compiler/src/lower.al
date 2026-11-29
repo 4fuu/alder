@@ -5176,6 +5176,9 @@ fn lower_expression(d: Domain, source_state: State, spans: __s0_Buffer(CheckedSp
         if annotation.kind == 1 && lower_task_symbol_is(source_state, store, annotation.target, "timeout") {
             return lower_task_timeout(d, source_state, spans, store, state, owner, function, block, expression, expression_id, environment, panic_block)
         }
+        if annotation.kind == 1 && lower_task_symbol_is(source_state, store, annotation.target, "blocking") {
+            return lower_task_blocking(d, source_state, spans, store, state, owner, function, block, expression, expression_id, environment, panic_block)
+        }
         var current = state
         var spawn_target: U64 = 0
         var spawn_group: U64 = 0
@@ -10548,6 +10551,98 @@ fn lower_task_timeout(d: Domain, source_state: State, spans: __s0_Buffer(Checked
     return Ok(LowerStep(state: current, id: join_value.id))
 }
 
+// Lowers one pending call as a direct call in the current activation: the
+// arguments are evaluated in the parent and the callee runs inline. The call's
+// result takes the callee's declared result type, not the pending argument's
+// type, which is the `Pending(T)` parameter type.
+fn lower_task_pending_direct(d: Domain, source_state: State, spans: __s0_Buffer(CheckedSpanRec), store: CheckStore, state0: LowerState, owner: U64, function: U64, block: U64, pending: CheckedExprRec, environment: U64, panic_block: U64) -> Result(LowerStep, __s0_Error) {
+    let failed = LowerStep(state: lower_invalid(state0), id: 0)
+    if pending.annotation == 0 || pending.annotation > __s0_buffer_len(CallAnnotationRec, store.call_annotations) { return Ok(failed) }
+    let annotation = __s0_buffer_get(CallAnnotationRec, store.call_annotations, pending.annotation - 1)
+    if annotation.kind != 9 { return Ok(failed) }
+    let target = annotation.target
+    let callee = lower_owner_lookup(state0.owners, target)
+    if callee == 0 { return Ok(failed) }
+    if pending.child_count != 0 && pending.first_child == 0 { return Ok(failed) }
+    let callee_result = __s0_buffer_get(MirFunctionRec, state0.mir.functions, callee - 1).result_type
+    if callee_result == 0 { return Ok(failed) }
+    var current = state0
+    var args = try __s0_buffer_new(U64, d)
+    var at: U64 = 0
+    while at < pending.child_count {
+        let arg_id = __s0_buffer_get(CheckedExprChildRec, store.expression_children, pending.first_child - 1 + at).expression
+        let arg = try lower_expression(d, source_state, spans, store, current, owner, function, block, arg_id, environment, panic_block)
+        current = arg.state
+        if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+        if arg.id != 0 { args = try __s0_buffer_append(U64, d, args, arg.id) }
+        at = at + 1
+    }
+    var result: U64 = 0
+    if callee_result != mir_type_unit() {
+        let value = try lower_add_typed_result(d, current, function, block, callee_result)
+        current = value.state
+        result = value.id
+    }
+    let instr = try lower_add_instr(d, current, function, block, mir_op_call(), result, 0, 0, 0, 0, callee, "")
+    current = instr.state
+    current = try lower_task_call_operands(d, source_state, store, current, owner, function, instr.id, target, args)
+    if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+    return Ok(LowerStep(state: current, id: result))
+}
+
+// Lowers `std.task.blocking(io, pending)`: under `BlockingIo` the pending call
+// runs directly in the current activation; under `AsyncIo` it runs as one
+// child of a private group and is awaited. The bounded blocking pool is the
+// 9.6 target; until its bridge exists the child runs on the executor, which is
+// the documented interim behavior. The group cancels and joins the child
+// before returning.
+fn lower_task_blocking(d: Domain, source_state: State, spans: __s0_Buffer(CheckedSpanRec), store: CheckStore, state0: LowerState, owner: U64, function: U64, block: U64, expression: CheckedExprRec, expression_id: U64, environment: U64, panic_block: U64) -> Result(LowerStep, __s0_Error) {
+    let failed = LowerStep(state: lower_invalid(state0), id: 0)
+    if expression.child_count != 2 || expression.first_child == 0 { return Ok(failed) }
+    if expression.first_child + 1 > __s0_buffer_len(CheckedExprChildRec, store.expression_children) { return Ok(failed) }
+    let io_id = __s0_buffer_get(CheckedExprChildRec, store.expression_children, expression.first_child - 1).expression
+    let pending_id = __s0_buffer_get(CheckedExprChildRec, store.expression_children, expression.first_child).expression
+    if io_id == 0 || pending_id == 0 { return Ok(failed) }
+    if io_id > __s0_buffer_len(CheckedExprRec, store.expressions) || pending_id > __s0_buffer_len(CheckedExprRec, store.expressions) { return Ok(failed) }
+    let pending = __s0_buffer_get(CheckedExprRec, store.expressions, pending_id - 1)
+    if pending.kind != checked_expr_pending() { return Ok(failed) }
+    let io = __s0_buffer_get(CheckedExprRec, store.expressions, io_id - 1)
+    let probe = try type_is_suspending_capability(d, source_state, store, io.checked_type, 0)
+    if probe.too_deep { return Ok(failed) }
+    if !probe.suspends { return lower_task_pending_direct(d, source_state, spans, store, state0, owner, function, block, pending, environment, panic_block) }
+    let await_helper = lower_task_helper_symbol(source_state, store, "await_one_offset")
+    let join_helper = lower_task_helper_symbol(source_state, store, "group_join")
+    let spawn_helper = lower_task_helper_symbol(source_state, store, "spawn_pending")
+    if await_helper == 0 || join_helper == 0 || spawn_helper == 0 { return Ok(failed) }
+    let spawn_function = lower_owner_lookup(state0.owners, spawn_helper)
+    if spawn_function == 0 { return Ok(failed) }
+    let spawned_type = __s0_buffer_get(MirFunctionRec, state0.mir.functions, spawn_function - 1).result_type
+    if spawned_type == 0 { return Ok(failed) }
+    var current = state0
+    let group = try lower_task_group_new(d, current, function, block)
+    current = group.state
+    if !current.valid || group.value == 0 { return Ok(LowerStep(state: current, id: 0)) }
+    let spawned = try lower_task_race_spawn(d, source_state, spans, store, current, owner, function, block, pending, expression_id, environment, panic_block, group.value, spawn_helper, spawned_type, "__alder_blocking_task_")
+    current = spawned.state
+    if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+    var await_args = try __s0_buffer_new(U64, d)
+    await_args = try __s0_buffer_append(U64, d, await_args, spawned.child)
+    await_args = try __s0_buffer_append(U64, d, await_args, spawned.offset)
+    let awaited = try lower_task_synthetic_call(d, source_state, store, current, owner, function, block, expression_id, await_helper, mir_type_u64(), await_args)
+    current = awaited.state
+    if !current.valid || awaited.id == 0 { return Ok(LowerStep(state: lower_invalid(current), id: 0)) }
+    let result_type = try lower_type(d, source_state, store, current, expression.checked_type)
+    current = result_type.state
+    if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+    let taken = try lower_task_take_result_value(d, store, current, owner, function, block, result_type.id, awaited.id, 0)
+    current = taken.state
+    if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+    let closed = try lower_task_group_cancel_join(d, source_state, store, current, owner, function, block, expression_id, group.value, join_helper)
+    current = closed.state
+    if !current.valid { return Ok(LowerStep(state: current, id: 0)) }
+    return Ok(LowerStep(state: current, id: taken.id))
+}
+
 fn lower_task_spawn_target(source_state: State, store: CheckStore, owner: U64) -> Bool {
     let symbol = __s0_buffer_get(SymbolRec, store.symbols, owner - 1)
     if symbol.inherent_owner == 0 || !source_path_suffix_is(source_state, symbol.source, "std/task.al") { return false }
@@ -10611,7 +10706,7 @@ fn lower_step_points(d: Domain, source_state: State, spans: __s0_Buffer(CheckedS
             var kind: U64 = 2
             // A lowered combinator is straight-line code; its synthetic step
             // calls are the points, not the call to the placeholder body.
-            if annotation.kind == 1 && annotation.target != 0 && lower_step_flat_get(flags, 0, annotation.target - 1) && !lower_task_spawn_target(source_state, store, annotation.target) && !lower_task_symbol_is(source_state, store, annotation.target, "race") && !lower_task_symbol_is(source_state, store, annotation.target, "timeout") { callee = annotation.target
+            if annotation.kind == 1 && annotation.target != 0 && lower_step_flat_get(flags, 0, annotation.target - 1) && !lower_task_spawn_target(source_state, store, annotation.target) && !lower_task_symbol_is(source_state, store, annotation.target, "race") && !lower_task_symbol_is(source_state, store, annotation.target, "timeout") && !lower_task_symbol_is(source_state, store, annotation.target, "blocking") { callee = annotation.target
                 kind = 0 }
             if annotation.kind == 7 && annotation.suspends != 0 { kind = 1 }
             if kind != 2 {

@@ -2447,9 +2447,20 @@ earlier gate. The representation family is fixed by
   a binding rather than a variant pattern (`Timeout` is also a reserved type
   name, so it reports SEM0001); the fixtures use `Err(_)` meanwhile. Supporting
   payload-free variant patterns is a deferred checker enhancement for a
-  separate slice, not changed here. Remaining SimIo evidence: the
-  completed-child early-return shape (normal-path moved-end dominance) and the
-  `blocking` combinator fixture. Slice A
+  separate slice, not changed here. The `blocking` combinator landed: under
+  `BlockingIo` `lower_task_pending_direct` evaluates the pending call's
+  arguments and emits one direct call whose result takes the callee's declared
+  result type; under `AsyncIo` `lower_task_blocking` spawns the pending call
+  into a private group, awaits it through the non-generic `await_one_offset`
+  helper, copies the result, and cancels and joins the child. This is the
+  documented pre-9.6 behavior: the bounded blocking pool and its general
+  callback bridge remain gate 9.6, because SimIo's single-threaded executor
+  cannot service a parked pool task, the hosted entry configures no blocking
+  workers, and the callback trampoline has no general Alder-domain result
+  transfer. The blocking-result, unit-result, dual-instance (BlockingIo direct
+  and SimIo child, identical results), and cancellation-retention SimIo
+  fixtures pass. Remaining SimIo evidence: the completed-child early-return
+  shape (normal-path moved-end dominance). Slice A
   landed the MIR 7 `task.spawn` operation at `38cc0fa`: Go/Alder lockstep
   parse/print/verify, the create-start-handle cgen lowering against the real
   runtime, and the version convention (mir 7 only for modules containing the

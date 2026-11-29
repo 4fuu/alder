@@ -257,6 +257,97 @@ pub fn main() -> I32 {
 `, "")
 	})
 
+	t.Run("blocking-result", func(t *testing.T) {
+		expectSimioE2E(t, "blocking result", `fn work(io: SimIo, tag: U8) -> U64 {
+    return tag.to_u64() * 2
+}
+
+fn check(sim: SimIo) -> I32 {
+    let value = blocking(sim, work(sim, 21))
+    if value == 42 { return 0 }
+    return 70
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
+	t.Run("blocking-unit-result", func(t *testing.T) {
+		expectSimioE2E(t, "blocking unit result", `fn note(io: SimIo, ms: U64) -> Unit {
+    sleep(io, Duration.millis(ms))
+    return
+}
+
+fn check(sim: SimIo) -> I32 {
+    blocking(sim, note(sim, 10))
+    return 0
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
+	t.Run("blocking-dual-instance", func(t *testing.T) {
+		expectSimioE2E(t, "blocking dual instance", `fn work(I: type(Io), io: I, tag: U8) -> U64 {
+    return tag.to_u64() * 2
+}
+
+fn run(I: type(Io), io: I, tag: U8) -> U64 {
+    return blocking(io, work(io, tag))
+}
+
+fn check(sim: SimIo) -> I32 {
+    let direct_cap = Blocking()
+    let direct = run(direct_cap, 21)
+    let async_value = run(sim, 21)
+    if direct != 42 { return 70 }
+    if async_value != 42 { return 71 }
+    return 0
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    return check(sim)
+}
+`, "")
+	})
+
+	t.Run("blocking-cancel-retains", func(t *testing.T) {
+		expectSimioE2E(t, "blocking cancel retains", `fn nap(io: SimIo, ms: U64) -> U64 {
+    sleep(io, Duration.millis(ms))
+    return ms
+}
+
+fn child(sim: SimIo) -> Unit {
+    let _ = blocking(sim, nap(sim, 120))
+    return
+}
+
+fn check(sim: SimIo) -> I32 {
+    let started = Instant.now(sim)
+    using tasks = TaskGroup.new(sim)
+    tasks.start(child(sim))
+    yield(sim)
+    if Instant.now(sim).duration_since(started).as_millis() != 0 { return 70 }
+    return 0
+}
+
+pub fn main() -> I32 {
+    let sim = SimIo.seeded(0)
+    let started = Instant.now(sim)
+    let status = check(sim)
+    if Instant.now(sim).duration_since(started).as_millis() != 0 { return 71 }
+    return status
+}
+`, "")
+	})
+
 	t.Run("virtual-time-ordering", func(t *testing.T) {
 		expectSimioE2E(t, "virtual time ordering", `fn check(sim: SimIo) -> I32 {
     let started = Instant.now(sim)
