@@ -80,9 +80,14 @@ Canonical Go checks (run before committing MIR toolkit changes):
 - `go vet ./...` must pass;
 - `go test ./... -short` must pass (the fast gate; `-short` skips the slow
   production compile-and-run, conformance, SimIo E2E, and self-hosting corpus
-  tests via `skipUnlessFullSuite`).
-- `go test ./... -timeout 20m` must pass before a milestone closes (the full
-  gate; `./check --full` runs it together with `bootstrap/regenerate.sh`).
+  tests via `skipUnlessFullSuite`). Run on every routine commit.
+- `./check --slice` must pass when accepting a slice (the slice gate: the fast
+  packages in full plus the compiler's conformance goldens, SimIo E2E, and
+  step/task/suspension production core; it skips the broad standard-library
+  corpus, the self-hosting corpus, and bootstrap regeneration).
+- `go test ./... -timeout 20m` must pass once before a milestone closes (the
+  full gate; `./check --full` runs it together with `bootstrap/regenerate.sh`).
+  Reserve the full gate for the milestone boundary, not per slice.
 
 Canonical C checks (run before committing runtime changes; keep the flag set synchronized with `CONTRIBUTING.md`):
 
@@ -99,6 +104,6 @@ The `compiler` package tests reuse identical build artifacts across `go test` pr
 
 `.github/workflows/ci.yml` runs these checks on pushes to `main` and on pull requests as five independent jobs: the Go checks, the strict C syntax check, the two compile-only bind-probe lanes, and `bootstrap/regenerate.sh`. The Linux AArch64 lane runs `ALDER_BIND_CC=aarch64-linux-gnu-gcc go test ./compiler -run '^TestAlderBindProbeCrossTarget$' -count=1`, and the Windows LLP64 lane does the same with `x86_64-w64-mingw32-gcc`; both consume the same deterministic `--emit=bind` input produced by the host compiler. The bootstrap job is gated on the paths `regenerate.sh` consumes (`bootstrap/`, `compiler/src/`, `runtime/c/`) because it takes about 3 minutes and up to 3.5 GiB, and it defaults to running whenever the path comparison cannot be made. Keep the workflow in step with the commands above.
 
-`./check` runs the canonical checks in one shot for the inner loop. By default it runs the fast gate (`go test ./... -short`); `--full` runs the complete milestone gate (`go test ./... -timeout 20m` plus `bootstrap/regenerate.sh`), `--bootstrap` adds `bootstrap/regenerate.sh` to the fast gate, and `--no-cache` sets `ALDER_TEST_CACHE=0`. The steps are independent and run concurrently; each step's output is reported grouped under its own header, in the fixed order above, after every step has finished, and the exit status reflects every step. A full run therefore takes about as long as its slowest step.
+`./check` runs the canonical checks in one shot for the inner loop, in three tiers. By default it runs the fast gate (`go test ./... -short`) for routine commits; `--slice` runs the per-slice acceptance gate (the fast packages in full plus the compiler's conformance, SimIo E2E, and step/task/suspension production core, skipping the broad standard-library corpus, the self-hosting corpus, and bootstrap regeneration); `--full` runs the complete milestone gate (`go test ./... -timeout 20m` plus `bootstrap/regenerate.sh`) once before the milestone closes. `--bootstrap` adds `bootstrap/regenerate.sh` to the fast gate, and `--no-cache` sets `ALDER_TEST_CACHE=0`. The steps are independent and run concurrently; each step's output is reported grouped under its own header, in the fixed order above, after every step has finished, and the exit status reflects every step. A full run therefore takes about as long as its slowest step.
 
 Orb lifecycle scripts (`.agents/setup`, `.agents/resume`) are used only in the Amp environment and are not part of the normal build process. They must remain non-interactive and idempotent. `.agents/setup` installs missing prerequisites; `.agents/resume` only performs fast checks and must not install dependencies.

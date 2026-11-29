@@ -94,9 +94,15 @@ Before submitting Go changes, run:
 - `go vet ./...` must pass;
 - `go test ./... -short` must pass (the fast gate; `-short` skips the slow
   production compile-and-run, conformance, SimIo E2E, and self-hosting corpus
-  tests via `skipUnlessFullSuite`).
-- `go test ./... -timeout 20m` must pass before a milestone closes (the full
-  gate; `./check --full` runs it together with `bootstrap/regenerate.sh`).
+  tests via `skipUnlessFullSuite`). Run on every routine commit.
+- `./check --slice` must pass when accepting a slice (the slice gate: the fast
+  packages in full plus the compiler's semantic core — conformance goldens,
+  SimIo E2E, and the step/task/suspension production tests — against the shared
+  production build; it skips the broad standard-library production corpus, the
+  self-hosting corpus, and bootstrap regeneration).
+- `go test ./... -timeout 20m` must pass once before a milestone closes (the
+  full gate; `./check --full` runs it together with `bootstrap/regenerate.sh`).
+  Do not run the full gate per slice; reserve it for the milestone boundary.
 
 Before submitting C runtime changes, additionally run:
 
@@ -105,8 +111,13 @@ Before submitting C runtime changes, additionally run:
 - `go test ./cgen -count=1` must pass (golden generated-C fixtures, strict-warning compilation of every golden, compile-and-run behavior fixtures, verified-only gate, and cross-process determinism);
 - `go test ./frontend -count=1` must pass (pinned printed-MIR goldens, pinned rejection diagnostics, end-to-end source-to-C11 compile-and-run programs, and in-process and cross-process determinism).
 
-Before submitting a compiler-source or source-bootstrap change, additionally
-run `bootstrap/regenerate.sh`. It verifies the committed compiler-source
+At the milestone boundary, before closing a compiler-source or source-bootstrap
+change, additionally run `bootstrap/regenerate.sh` (part of `./check --full`).
+During development the compiler source may advance ahead of the pinned
+`bootstrap/alder.c`; the fast and slice gates do not check the pin, and the
+committed bootstrap remains a valid older compiler that still compiles the
+evolving source. Regenerate and repin once at the milestone close.
+`bootstrap/regenerate.sh` verifies the committed compiler-source
 digests and compilation order, builds the committed C bootstrap with the host
 shim and runtime, regenerates the compiler without Go or network access, and
 requires byte-identical C output. It also requires the common host utilities
@@ -141,13 +152,18 @@ because it takes about 3 minutes and up to 3.5 GiB, and it defaults to running
 whenever the path comparison cannot be made. Keep the workflow in step with the
 commands above.
 
-`./check` runs the canonical checks in one shot for the inner loop. By default
-it runs the fast gate (`go test ./... -short`); `--full` runs the complete
-milestone gate (`go test ./... -timeout 20m` plus `bootstrap/regenerate.sh`),
-`--bootstrap` adds `bootstrap/regenerate.sh` to the fast gate, and `--no-cache`
-sets `ALDER_TEST_CACHE=0`. The steps are independent and run concurrently; each
-step's output is reported grouped under its own header, in the fixed order
-above, after every step has finished, and the exit status reflects every step.
+`./check` runs the canonical checks in one shot for the inner loop, in three
+tiers. By default it runs the fast gate (`go test ./... -short`) for routine
+commits; `--slice` runs the per-slice acceptance gate (the fast packages in full
+plus the compiler's conformance, SimIo E2E, and step/task/suspension production
+core, skipping the broad standard-library corpus, the self-hosting corpus, and
+bootstrap regeneration); `--full` runs the complete milestone gate
+(`go test ./... -timeout 20m` plus `bootstrap/regenerate.sh`) once before the
+milestone closes. `--bootstrap` adds `bootstrap/regenerate.sh` to the fast gate,
+and `--no-cache` sets `ALDER_TEST_CACHE=0`. The steps are independent and run
+concurrently; each step's output is reported grouped under its own header, in
+the fixed order above, after every step has finished, and the exit status
+reflects every step.
 A full run therefore takes about as long as its slowest step.
 
 ## C Runtime and Backend Standards

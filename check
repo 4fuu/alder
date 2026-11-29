@@ -12,12 +12,23 @@
 # own header, in the same fixed order as before, after all steps have
 # finished; the exit status reflects every step.
 #
-# usage: ./check [--full] [--bootstrap] [--no-cache]
+# usage: ./check [--slice] [--full] [--bootstrap] [--no-cache]
 #
-# The default fast gate runs `go test ./... -short`, which skips the slow
-# production compile-and-run, conformance, E2E, and self-hosting corpus tests
-# (they call skipUnlessFullSuite). Use --full for the complete milestone gate:
-# every test without -short (20m timeout) plus bootstrap/regenerate.sh.
+# Three tiers, cheapest first:
+#
+#   (default)  fast gate: `go test ./... -short`, which skips the slow
+#              production compile-and-run, conformance, E2E, and self-hosting
+#              corpus tests (they call skipUnlessFullSuite). Run on every
+#              routine commit.
+#   --slice    per-slice acceptance gate: the fast packages in full plus the
+#              compiler's semantic core (conformance goldens, SimIo E2E, and
+#              the step/task/suspension production tests) against the shared
+#              production build. It skips the broad standard-library
+#              production corpus, the self-hosting corpus, and bootstrap
+#              regeneration. Run when accepting a slice.
+#   --full     complete milestone gate: every test without -short (20m
+#              timeout) plus bootstrap/regenerate.sh byte-identity. Run once
+#              before the milestone closes, not per slice.
 set -eu
 
 script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
@@ -25,17 +36,25 @@ cd "$script_dir"
 
 bootstrap=false
 full=false
+slice=false
 for arg in "$@"; do
     case "$arg" in
         --full) full=true; bootstrap=true ;;
+        --slice) slice=true ;;
         --bootstrap) bootstrap=true ;;
         --no-cache) export ALDER_TEST_CACHE=0 ;;
         *)
-            echo "usage: $0 [--full] [--bootstrap] [--no-cache]" >&2
+            echo "usage: $0 [--slice] [--full] [--bootstrap] [--no-cache]" >&2
             exit 2
             ;;
     esac
 done
+
+# The compiler semantic core exercised by --slice: conformance goldens, SimIo
+# end-to-end, and the step-frame/task/suspension production evidence. The
+# broad standard-library corpus and the self-hosting/bootstrap checks belong
+# to --full.
+slice_compiler_run='TestSimIo|TestAlderCoreConformance|TestAlderStep|TestAlderHostedStepEntry|TestTask|TestSuspension'
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/alder-check.XXXXXX")
 trap 'rm -rf "$tmp"' 0
@@ -85,6 +104,11 @@ step_bg gcc "gcc -fsyntax-only runtime/c/alder.c" \
     -fsyntax-only runtime/c/alder.c
 if [ "$full" = true ]; then
     step_bg go-test "go test ./... -count=1 -timeout 20m" go test ./... -count=1 -timeout 20m
+elif [ "$slice" = true ]; then
+    step_bg go-test "go test (slice semantic core) -count=1 -timeout 20m" \
+        go test ./bootstrap/... ./cmd/... ./mir/... ./cgen ./frontend ./runtime -count=1 -timeout 20m
+    step_bg go-compiler "go test ./compiler (slice core) -count=1 -timeout 20m" \
+        go test ./compiler -count=1 -timeout 20m -run "$slice_compiler_run"
 else
     step_bg go-test "go test ./... -short -count=1" go test ./... -short -count=1
 fi
@@ -115,6 +139,9 @@ report vet "go vet ./..."
 report gcc "gcc -fsyntax-only runtime/c/alder.c"
 if [ "$full" = true ]; then
     report go-test "go test ./... -count=1 -timeout 20m"
+elif [ "$slice" = true ]; then
+    report go-test "go test (slice semantic core) -count=1 -timeout 20m"
+    report go-compiler "go test ./compiler (slice core) -count=1 -timeout 20m"
 else
     report go-test "go test ./... -short -count=1"
 fi
