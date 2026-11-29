@@ -11053,22 +11053,59 @@ fn lower_step_instr_by_id(store: MirStore, instruction: U64) -> MirInstrRec {
     return __s0_buffer_get(MirInstrRec, store.instructions, instruction - 1)
 }
 
+// Values of one function are appended in ordinal order, and ordinary lowering
+// keeps the function being lowered at the tail. The function's last value
+// therefore locates every earlier ordinal by arithmetic; a store that
+// interleaves functions (the step splitter appending to an older function)
+// fails the candidate check and keeps the exhaustive scan. The exhaustive
+// scan used to run once per result name per parameter, which made lowering
+// quadratic in the module's value count.
 fn lower_step_value_by_ordinal(store: MirStore, function: U64, ordinal: U64) -> MirValueRec {
-    var at: U64 = 0
-    while at < __s0_buffer_len(MirValueRec, store.values) {
+    let count = __s0_buffer_len(MirValueRec, store.values)
+    var at = count
+    while at != 0 {
+        at = at - 1
         let value = __s0_buffer_get(MirValueRec, store.values, at)
+        if value.function == function {
+            if value.ordinal >= ordinal && value.ordinal - ordinal <= at {
+                let index = at - (value.ordinal - ordinal)
+                let candidate = __s0_buffer_get(MirValueRec, store.values, index)
+                if candidate.function == function && candidate.ordinal == ordinal { return candidate }
+            }
+            at = 0
+        }
+    }
+    var scan: U64 = 0
+    while scan < count {
+        let value = __s0_buffer_get(MirValueRec, store.values, scan)
         if value.function == function && value.ordinal == ordinal { return value }
-        at = at + 1
+        scan = scan + 1
     }
     return __s0_buffer_get(MirValueRec, store.values, 0)
 }
 
+// The same anchor applies to locals, which are also appended per function in
+// ordinal order.
 fn lower_step_local_by_ordinal(store: MirStore, function: U64, ordinal: U64) -> MirLocalRec {
-    var at: U64 = 0
-    while at < __s0_buffer_len(MirLocalRec, store.locals) {
+    let count = __s0_buffer_len(MirLocalRec, store.locals)
+    var at = count
+    while at != 0 {
+        at = at - 1
         let local = __s0_buffer_get(MirLocalRec, store.locals, at)
+        if local.function == function {
+            if local.ordinal >= ordinal && local.ordinal - ordinal <= at {
+                let index = at - (local.ordinal - ordinal)
+                let candidate = __s0_buffer_get(MirLocalRec, store.locals, index)
+                if candidate.function == function && candidate.ordinal == ordinal { return candidate }
+            }
+            at = 0
+        }
+    }
+    var scan: U64 = 0
+    while scan < count {
+        let local = __s0_buffer_get(MirLocalRec, store.locals, scan)
         if local.function == function && local.ordinal == ordinal { return local }
-        at = at + 1
+        scan = scan + 1
     }
     return __s0_buffer_get(MirLocalRec, store.locals, 0)
 }

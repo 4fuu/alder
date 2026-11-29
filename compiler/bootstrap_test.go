@@ -689,7 +689,7 @@ func TestCommittedSourceBootstrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(bootstrap)
-	if got, want := fmt.Sprintf("%x", digest), "134c8a72aa510f66818a7c4d98c2ed817f6d46cb2d503545dd8c815976793328"; got != want {
+	if got, want := fmt.Sprintf("%x", digest), "1b13d57d334a24c277f541d8bfc3e7063e60ee69d8b63a65b88fe9377e4ccbd8"; got != want {
 		t.Fatalf("bootstrap/alder.c digest = %s, want %s", got, want)
 	}
 	// The shared splitter feeds both the stage-0 build in regenerate.sh and

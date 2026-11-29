@@ -1306,6 +1306,24 @@ isolation is faster after the change, 27.6 vs 23.3 s, and the stage-0
 run is unchanged, 66.9 vs 66.7 s mean), the push_decl_members chain
 gone from the allocation profile, and the fixed point byte-identical.
 
+The `std.task.race` lowering at `71462b1` exposed the lowering's ordinal
+lookups: `lower_parameter_name_taken` resolves each parameter's value through
+`lower_step_value_by_ordinal`, which scanned the whole module value table, so
+every result name cost parameters x values. The added race bodies (1,360 MIR
+values and 48 `try` sites in the generated compiler) tipped that existing
+quadratic into the dominant cost: the reporting host's cold stage-0
+self-compile went from about 4-5 minutes to over 30 minutes, stable around
+930 MiB inside lowering. The lookup now anchors on the function's last value,
+because values are appended per function in ordinal order, and computes the
+index from the ordinal difference; a store that interleaves functions (the
+step splitter appending to an older function) fails the candidate check and
+keeps the exhaustive scan, so every caller returns exactly the record it
+returned before. Locals use the same anchor. On the investigation host the
+old source compiles in 9:05.19 / 3,313,040 KiB, the fixed source in 9:05.85 /
+3,320,516 KiB, and the first generation from the pre-fix binary in 9:08.24 /
+3,327,708 KiB; before the fix the same host was still in lowering after 14:21
+at 930 MiB. The fixed point is byte-identical.
+
 Exit record (as of the integration of both halves; every item below landed
 before exit; the items were added to or reshaped by the 2026-11 design
 amendment, which landed after both halves were written):
