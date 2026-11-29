@@ -3,6 +3,7 @@ package verify
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/4fuu/alder/mir"
 )
@@ -654,14 +655,6 @@ func frameSavesCalleePair(info *frameInfo, save []string) bool {
 // frameTeardownBlocks returns the blocks every path to which crosses a
 // cancellation branch. The entry block is never a teardown block.
 func frameTeardownBlocks(m *mir.Module, f *mir.Function) []bool {
-	preds := framePredecessors(f)
-	cancelEdge := make(map[[2]mir.BlockId]bool)
-	for bi, b := range f.Blocks {
-		if b == nil || b.Term.Kind != mir.TermBranch || !frameCancelCond(m, f, b.Term.Cond) {
-			continue
-		}
-		cancelEdge[[2]mir.BlockId{mir.BlockId(bi), b.Term.Then}] = true
-	}
 	teardown := make([]bool, len(f.Blocks))
 	for i := range teardown {
 		teardown[i] = true
@@ -669,17 +662,38 @@ func frameTeardownBlocks(m *mir.Module, f *mir.Function) []bool {
 	if len(teardown) > 0 {
 		teardown[0] = false
 	}
+	// The state dispatch resumes a cleanup cursor in a cleanup<i> state; those
+	// targets are cancellation teardown roots even though the dispatch block
+	// itself is the ordinary entry.
+	roots := make([]bool, len(f.Blocks))
+	if len(f.Blocks) > 0 && f.Blocks[0] != nil && f.Blocks[0].Term.Kind == mir.TermSwitch {
+		for _, c := range f.Blocks[0].Term.Cases {
+			if strings.HasPrefix(c.Variant, "cleanup") && int(c.Target) < len(roots) {
+				roots[c.Target] = true
+			}
+		}
+	}
 	changed := true
 	for changed {
 		changed = false
-		for bi, b := range f.Blocks {
-			if bi == 0 || b == nil {
+		for bi := 1; bi < len(f.Blocks); bi++ {
+			if f.Blocks[bi] == nil {
 				continue
 			}
-			val := len(preds[bi]) > 0
-			for _, pred := range preds[bi] {
-				if !teardown[pred] && !cancelEdge[[2]mir.BlockId{pred, mir.BlockId(bi)}] {
-					val = false
+			val := roots[bi]
+			for pi := 1; pi < len(f.Blocks); pi++ {
+				if f.Blocks[pi] == nil {
+					continue
+				}
+				switch frameTeardownEdge(m, f, f.Blocks[pi], mir.BlockId(bi)) {
+				case 2:
+					val = true
+				case 1:
+					if teardown[pi] {
+						val = true
+					}
+				}
+				if val {
 					break
 				}
 			}
@@ -690,4 +704,50 @@ func frameTeardownBlocks(m *mir.Module, f *mir.Function) []bool {
 		}
 	}
 	return teardown
+}
+
+// frameTeardownEdge mirrors the Alder verifier's mir_vframe_edge: 2 is the
+// cancellation-true edge of a task_cancelled branch, 1 is a normal jump,
+// branch, switch, or checked-failure edge, and 0 is no edge. Only checked
+// operations carry a failure edge, and the entry block never contributes a
+// predecessor to the teardown walk.
+func frameTeardownEdge(m *mir.Module, f *mir.Function, from *mir.Block, to mir.BlockId) int {
+	cancel := false
+	normal := false
+	for ii := range from.Instrs {
+		in := &from.Instrs[ii]
+		if in.Op.HasFailEdge() && in.FailTarget == to {
+			normal = true
+		}
+	}
+	switch from.Term.Kind {
+	case mir.TermJump:
+		if from.Term.Target == to {
+			normal = true
+		}
+	case mir.TermBranch:
+		if from.Term.Then == to {
+			if frameCancelCond(m, f, from.Term.Cond) {
+				cancel = true
+			} else {
+				normal = true
+			}
+		}
+		if from.Term.Else == to {
+			normal = true
+		}
+	case mir.TermSwitch:
+		for _, c := range from.Term.Cases {
+			if c.Target == to {
+				normal = true
+			}
+		}
+	}
+	if cancel {
+		return 2
+	}
+	if normal {
+		return 1
+	}
+	return 0
 }

@@ -422,19 +422,20 @@ bb_after_0:
   branch %__alder_step_v126, bb_cancel_pre_1, bb_suspend_1
 
 bb_cancel_pre_0:
-  cleanup.scope.run %__alder_step_v76
-  cleanup.scope.end %__alder_step_v76
-  %__alder_step_v130 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v130
+  %__alder_step_v130 = load field(deref %frame, s0)
+  cleanup.scope.run %__alder_step_v130
+  cleanup.scope.end %__alder_step_v130
+  %__alder_step_v131 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v131
 
 bb_cancel_resume_0:
-  %__alder_step_v131 = load field(deref %frame, y0)
-  domain.destroy %__alder_step_v131
-  %__alder_step_v132 = load field(deref %frame, s0)
-  cleanup.scope.run %__alder_step_v132
-  cleanup.scope.end %__alder_step_v132
-  %__alder_step_v133 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v133
+  %__alder_step_v132 = load field(deref %frame, y0)
+  domain.destroy %__alder_step_v132
+  %__alder_step_v133 = load field(deref %frame, s0)
+  cleanup.scope.run %__alder_step_v133
+  cleanup.scope.end %__alder_step_v133
+  %__alder_step_v134 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v134
 
 bb_suspend_1:
   %__alder_step_v109 = load field(deref %frame, p0)
@@ -485,19 +486,20 @@ bb_after_1:
   return %__alder_step_v129
 
 bb_cancel_pre_1:
-  cleanup.scope.run %__alder_step_v97
-  cleanup.scope.end %__alder_step_v97
-  %__alder_step_v134 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v134
+  %__alder_step_v135 = load field(deref %frame, s0)
+  cleanup.scope.run %__alder_step_v135
+  cleanup.scope.end %__alder_step_v135
+  %__alder_step_v136 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v136
 
 bb_cancel_resume_1:
-  %__alder_step_v135 = load field(deref %frame, y1)
-  domain.destroy %__alder_step_v135
-  %__alder_step_v136 = load field(deref %frame, s0)
-  cleanup.scope.run %__alder_step_v136
-  cleanup.scope.end %__alder_step_v136
-  %__alder_step_v137 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v137
+  %__alder_step_v137 = load field(deref %frame, y1)
+  domain.destroy %__alder_step_v137
+  %__alder_step_v138 = load field(deref %frame, s0)
+  cleanup.scope.run %__alder_step_v138
+  cleanup.scope.end %__alder_step_v138
+  %__alder_step_v139 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v139
 
 bb_cancel_entry:
   %__alder_step_v82 = enum.construct @__alder_step.status, cancelled
@@ -511,112 +513,112 @@ fn @__alder_step.run.main7(%d: domain_handle, %frame: safe_mut(@__alder_step.fra
   local %b: u64
 
 bb0:
-  %__alder_step_v157 = load field(deref %frame, state)
-  switch %__alder_step_v157 {
+  %__alder_step_v159 = load field(deref %frame, state)
+  switch %__alder_step_v159 {
     entry -> bb_entry
     resume0 -> bb_resume_0
   }
 
 bb_entry:
-  %__alder_step_v158 = c.call.unsafe @alder_step_runtime.task_cancelled()
-  branch %__alder_step_v158, bb_cancel_entry, bb_entry_go
+  %__alder_step_v160 = c.call.unsafe @alder_step_runtime.task_cancelled()
+  branch %__alder_step_v160, bb_cancel_entry, bb_entry_go
 
 bb_entry_go:
-  %__alder_step_v141 = aggregate.construct @Blocking17 {  }
-  store local %block, %__alder_step_v141
-  %__alder_step_v142 = aggregate.construct @TestIo16 {  }
-  store local %test, %__alder_step_v142
-  %__alder_step_v143 = load local %block
-  %__alder_step_v144 = const.get @lit4
-  %__alder_step_v145 = call @work13(%__alder_step_v143, %__alder_step_v144)
-  store local %a, %__alder_step_v145
-  %__alder_step_v146 = load local %test
-  %__alder_step_v147 = const.get @lit7
-  %__alder_step_v173 = c.call.unsafe @alder_step_runtime.task_cancelled()
-  branch %__alder_step_v173, bb_cancel_pre_0, bb_suspend_0
+  %__alder_step_v143 = aggregate.construct @Blocking17 {  }
+  store local %block, %__alder_step_v143
+  %__alder_step_v144 = aggregate.construct @TestIo16 {  }
+  store local %test, %__alder_step_v144
+  %__alder_step_v145 = load local %block
+  %__alder_step_v146 = const.get @lit4
+  %__alder_step_v147 = call @work13(%__alder_step_v145, %__alder_step_v146)
+  store local %a, %__alder_step_v147
+  %__alder_step_v148 = load local %test
+  %__alder_step_v149 = const.get @lit7
+  %__alder_step_v175 = c.call.unsafe @alder_step_runtime.task_cancelled()
+  branch %__alder_step_v175, bb_cancel_pre_0, bb_suspend_0
 
 bb_old_2:
   panic
 
 bb_old_3:
-  %__alder_step_v151 = const.get @lit12
-  store field(deref %frame, out), %__alder_step_v151
-  %__alder_step_v174 = enum.construct @__alder_step.status, done
-  return %__alder_step_v174
+  %__alder_step_v153 = const.get @lit12
+  store field(deref %frame, out), %__alder_step_v153
+  %__alder_step_v176 = enum.construct @__alder_step.status, done
+  return %__alder_step_v176
 
 bb_old_4:
   jump bb_old_5
 
 bb_old_5:
-  %__alder_step_v152 = load local %a
-  %__alder_step_v153 = const.get @lit14
-  %__alder_step_v154 = int.ne %__alder_step_v152, %__alder_step_v153
-  branch %__alder_step_v154, bb_old_6, bb_old_7
+  %__alder_step_v154 = load local %a
+  %__alder_step_v155 = const.get @lit14
+  %__alder_step_v156 = int.ne %__alder_step_v154, %__alder_step_v155
+  branch %__alder_step_v156, bb_old_6, bb_old_7
 
 bb_old_6:
-  %__alder_step_v155 = const.get @lit16
-  store field(deref %frame, out), %__alder_step_v155
-  %__alder_step_v175 = enum.construct @__alder_step.status, done
-  return %__alder_step_v175
+  %__alder_step_v157 = const.get @lit16
+  store field(deref %frame, out), %__alder_step_v157
+  %__alder_step_v177 = enum.construct @__alder_step.status, done
+  return %__alder_step_v177
 
 bb_old_7:
   jump bb_old_8
 
 bb_old_8:
-  %__alder_step_v156 = const.get @lit17
-  store field(deref %frame, out), %__alder_step_v156
-  %__alder_step_v176 = enum.construct @__alder_step.status, done
-  return %__alder_step_v176
+  %__alder_step_v158 = const.get @lit17
+  store field(deref %frame, out), %__alder_step_v158
+  %__alder_step_v178 = enum.construct @__alder_step.status, done
+  return %__alder_step_v178
 
 bb_suspend_0:
-  %__alder_step_v166 = const.get @__alder_step_one
-  %__alder_step_v167 = domain.create %frame_owner
-  %__alder_step_v168 = alloc %__alder_step_v167, @__alder_step.frame.work14, %__alder_step_v166
-  %__alder_step_v169 = enum.construct @__alder_step.state.work14, entry
-  store field(deref %__alder_step_v168, state), %__alder_step_v169
-  store field(deref %__alder_step_v168, p0), %__alder_step_v146
-  store field(deref %__alder_step_v168, p1), %__alder_step_v147
-  %__alder_step_v170 = enum.construct @__alder_step.state.main7, resume0
-  store field(deref %frame, state), %__alder_step_v170
-  store field(deref %frame, x0), %__alder_step_v168
-  store field(deref %frame, y0), %__alder_step_v167
-  %__alder_step_v171 = load local %a
-  store field(deref %frame, l0), %__alder_step_v171
-  %__alder_step_v172 = enum.construct @__alder_step.status, call
-  return %__alder_step_v172
+  %__alder_step_v168 = const.get @__alder_step_one
+  %__alder_step_v169 = domain.create %frame_owner
+  %__alder_step_v170 = alloc %__alder_step_v169, @__alder_step.frame.work14, %__alder_step_v168
+  %__alder_step_v171 = enum.construct @__alder_step.state.work14, entry
+  store field(deref %__alder_step_v170, state), %__alder_step_v171
+  store field(deref %__alder_step_v170, p0), %__alder_step_v148
+  store field(deref %__alder_step_v170, p1), %__alder_step_v149
+  %__alder_step_v172 = enum.construct @__alder_step.state.main7, resume0
+  store field(deref %frame, state), %__alder_step_v172
+  store field(deref %frame, x0), %__alder_step_v170
+  store field(deref %frame, y0), %__alder_step_v169
+  %__alder_step_v173 = load local %a
+  store field(deref %frame, l0), %__alder_step_v173
+  %__alder_step_v174 = enum.construct @__alder_step.status, call
+  return %__alder_step_v174
 
 bb_resume_0:
-  %__alder_step_v160 = c.call.unsafe @alder_step_runtime.task_cancelled()
-  branch %__alder_step_v160, bb_cancel_resume_0, bb_join_0
+  %__alder_step_v162 = c.call.unsafe @alder_step_runtime.task_cancelled()
+  branch %__alder_step_v162, bb_cancel_resume_0, bb_join_0
 
 bb_join_0:
-  %__alder_step_v161 = load field(deref %frame, x0)
-  %__alder_step_v162 = load field(deref %frame, y0)
-  %__alder_step_v163 = load field(deref %__alder_step_v161, out)
-  %__alder_step_v164 = copy_to_domain %d, %__alder_step_v163
-  domain.destroy %__alder_step_v162
-  %__alder_step_v165 = load field(deref %frame, l0)
-  store local %a, %__alder_step_v165
+  %__alder_step_v163 = load field(deref %frame, x0)
+  %__alder_step_v164 = load field(deref %frame, y0)
+  %__alder_step_v165 = load field(deref %__alder_step_v163, out)
+  %__alder_step_v166 = copy_to_domain %d, %__alder_step_v165
+  domain.destroy %__alder_step_v164
+  %__alder_step_v167 = load field(deref %frame, l0)
+  store local %a, %__alder_step_v167
   jump bb_after_0
 
 bb_after_0:
-  store local %b, %__alder_step_v164
-  %__alder_step_v148 = load local %a
-  %__alder_step_v149 = load local %b
-  %__alder_step_v150 = int.ne %__alder_step_v148, %__alder_step_v149
-  branch %__alder_step_v150, bb_old_3, bb_old_4
+  store local %b, %__alder_step_v166
+  %__alder_step_v150 = load local %a
+  %__alder_step_v151 = load local %b
+  %__alder_step_v152 = int.ne %__alder_step_v150, %__alder_step_v151
+  branch %__alder_step_v152, bb_old_3, bb_old_4
 
 bb_cancel_pre_0:
-  %__alder_step_v177 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v177
-
-bb_cancel_resume_0:
-  %__alder_step_v178 = load field(deref %frame, y0)
-  domain.destroy %__alder_step_v178
   %__alder_step_v179 = enum.construct @__alder_step.status, cancelled
   return %__alder_step_v179
 
+bb_cancel_resume_0:
+  %__alder_step_v180 = load field(deref %frame, y0)
+  domain.destroy %__alder_step_v180
+  %__alder_step_v181 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v181
+
 bb_cancel_entry:
-  %__alder_step_v159 = enum.construct @__alder_step.status, cancelled
-  return %__alder_step_v159
+  %__alder_step_v161 = enum.construct @__alder_step.status, cancelled
+  return %__alder_step_v161
 }

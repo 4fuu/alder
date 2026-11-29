@@ -96,6 +96,10 @@ func analyzeCleanupFunction(m *mir.Module, f *mir.Function) (*cleanupAnalysis, [
 	frames, _ := buildFrameInventory(m)
 	step := frames.frameStepOf(f)
 	frameScopes := frameResidentScopes(m, frames, f, step)
+	anchors := make(map[mir.ValueId]frameScopeAnchor)
+	if step != nil {
+		anchors, _ = frameScopeAnchors(m, frames, step)
+	}
 	var errs []Error
 	for vi := range f.Values {
 		scope := mir.ValueId(vi)
@@ -123,14 +127,32 @@ func analyzeCleanupFunction(m *mir.Module, f *mir.Function) (*cleanupAnalysis, [
 				}
 			}
 		}
-		es := analyzeOneScope(m, f, step, scope, frameScopes[scope], entries, entryIndex, result)
+		es := analyzeOneScope(m, f, step, scope, frameScopes[scope], anchors, entries, entryIndex, result)
 		errs = append(errs, es...)
 	}
 	return result, errs
 }
 
-func analyzeOneScope(m *mir.Module, f *mir.Function, step *frameStepInfo, scope mir.ValueId, frameResident bool, entries []cleanupEntry, entryIndex map[mir.ValueId]int, out *cleanupAnalysis) []Error {
+func analyzeOneScope(m *mir.Module, f *mir.Function, step *frameStepInfo, scope mir.ValueId, frameResident bool, anchors map[mir.ValueId]frameScopeAnchor, entries []cleanupEntry, entryIndex map[mir.ValueId]int, out *cleanupAnalysis) []Error {
 	var errs []Error
+	// A frame-resident scope is tracked by the slot that holds it: a run or
+	// end through a reload of the same slot belongs to whichever instance of
+	// that slot is open on the path. An absent status means another instance
+	// owns the slot on this path, so the reload does not apply here.
+	scopeField, scopeAnchored := frameScopeOperandField(f, anchors, scope)
+	sameScope := func(operand mir.ValueId, op mir.OpKind, status cleanupStatus) bool {
+		if operand == scope {
+			return true
+		}
+		if status == cleanupAbsent || !scopeAnchored {
+			return false
+		}
+		if op != mir.OpCleanupScopeRun && op != mir.OpCleanupScopeEnd {
+			return false
+		}
+		field, ok := frameScopeOperandField(f, anchors, operand)
+		return ok && field == scopeField
+	}
 	sets := make([]map[cleanupConfig]bool, len(f.Blocks))
 	for i := range sets {
 		sets[i] = make(map[cleanupConfig]bool)
@@ -210,7 +232,7 @@ func analyzeOneScope(m *mir.Module, f *mir.Function, step *frameStepInfo, scope 
 						}
 					}
 				case mir.OpCleanupScopeRun:
-					if in.Scope == scope {
+					if sameScope(in.Scope, in.Op, c.status) {
 						valid = c.status == cleanupOpen
 						if valid {
 							n.status = cleanupRun
@@ -218,7 +240,7 @@ func analyzeOneScope(m *mir.Module, f *mir.Function, step *frameStepInfo, scope 
 						}
 					}
 				case mir.OpCleanupScopeEnd:
-					if in.Scope == scope {
+					if sameScope(in.Scope, in.Op, c.status) {
 						valid = c.status == cleanupRun
 						if valid {
 							n.status = cleanupEnded

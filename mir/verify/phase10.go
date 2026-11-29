@@ -146,9 +146,10 @@ func validCExternalName(name string) bool {
 // underscore (implementation namespace), non-identifier characters, C
 // keywords, and the alder_-prefixed runtime namespace.
 func validCBindingName(name string) bool {
-	if name == "alder_task_cancelled" || name == "alder_task_park" {
-		// The amended frame contract pins two runtime entries as binding
-		// call targets: cancellation observation and the park marker.
+	if name == "alder_task_cancelled" || name == "alder_task_park" || name == "alder_task_shield_pop" {
+		// The amended frame contract pins three runtime entries as binding
+		// call targets: cancellation observation, the park marker, and the
+		// cleanup shield pop.
 		return true
 	}
 	if name == "" || name[0] == '_' {
